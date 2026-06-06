@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.9.xsd">
+
+    <changeSet author="system" id="stats-1">
+        <comment>Create daily statistics table</comment>
+        <createTable tableName="survey_statistics_daily">
+            <column name="id" type="BIGSERIAL">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="statistic_date" type="DATE">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            <column name="total_tests" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="avg_score" type="DECIMAL(5,2)" defaultValueNumeric="0.00">
+                <constraints nullable="false"/>
+            </column>
+            <column name="low_risk_count" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="medium_risk_count" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="high_risk_count" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="unique_users" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_updated" type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <changeSet author="system" id="stats-2">
+        <comment>Create hourly distribution table</comment>
+        <createTable tableName="survey_hourly_distribution">
+            <column name="id" type="BIGSERIAL">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="hour_of_day" type="INTEGER">
+                <constraints nullable="false" checkConstraint="hour_of_day &gt;= 0 AND hour_of_day &lt;= 23"/>
+            </column>
+            <column name="day_of_week" type="INTEGER">
+                <constraints nullable="false" checkConstraint="day_of_week &gt;= 0 AND day_of_week &lt;= 6"/>
+            </column>
+            <column name="test_count" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="avg_score" type="DECIMAL(5,2)" defaultValueNumeric="0.00">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_updated" type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addUniqueConstraint
+                tableName="survey_hourly_distribution"
+                columnNames="hour_of_day, day_of_week"
+                constraintName="uk_hourly_distribution"/>
+    </changeSet>
+
+    <changeSet author="system" id="stats-3">
+        <comment>Create materialized view for analytics</comment>
+        <sql>
+            CREATE MATERIALIZED VIEW mv_survey_analytics AS
+            SELECT
+                DATE_TRUNC('month', created_at) as month,
+                risk_level,
+                COUNT(*) as test_count,
+                AVG(total_score) as avg_score,
+                MIN(total_score) as min_score,
+                MAX(total_score) as max_score,
+                PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY total_score) as median_score,
+                COUNT(DISTINCT email) as unique_users,
+                ARRAY_AGG(DISTINCT EXTRACT(DOW FROM created_at)) as active_days
+            FROM survey_results
+            WHERE created_at >= DATE_TRUNC('month', CURRENT_DATE - INTERVAL '6 months')
+            GROUP BY DATE_TRUNC('month', created_at), risk_level
+            ORDER BY month DESC, risk_level;
+        </sql>
+    </changeSet>
+
+    <changeSet author="system" id="stats-4">
+        <comment>Create index for materialized view</comment>
+        <createIndex tableName="mv_survey_analytics" indexName="idx_mv_analytics_month_risk" unique="true">
+            <column name="month"/>
+            <column name="risk_level"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet author="system" id="stats-5">
+        <comment>Create functions for updating statistics</comment>
+        <sql>
+            CREATE OR REPLACE FUNCTION update_daily_statistics()
+            RETURNS void AS $$
+            BEGIN
+            INSERT INTO survey_statistics_daily (
+                statistic_date, total_tests, avg_score,
+                low_risk_count, medium_risk_count, high_risk_count, unique_users
+            )
+            SELECT
+                created_date,
+                COUNT(*) as total_tests,
+                ROUND(AVG(total_score), 2) as avg_score,
+                COUNT(CASE WHEN risk_level = 'LOW' THEN 1 END) as low_risk_count,
+                COUNT(CASE WHEN risk_level = 'MEDIUM' THEN 1 END) as medium_risk_count,
+                COUNT(CASE WHEN risk_level = 'HIGH' THEN 1 END) as high_risk_count,
+                COUNT(DISTINCT email) as unique_users
+            FROM survey_results
+            WHERE created_date = CURRENT_DATE - INTERVAL '1 day'
+            GROUP BY created_date
+            ON CONFLICT (statistic_date) DO UPDATE SET
+                total_tests = EXCLUDED.total_tests,
+                                                avg_score = EXCLUDED.avg_score,
+                                                low_risk_count = EXCLUDED.low_risk_count,
+                                                medium_risk_count = EXCLUDED.medium_risk_count,
+                                                high_risk_count = EXCLUDED.high_risk_count,
+                                                unique_users = EXCLUDED.unique_users,
+                                                last_updated = CURRENT_TIMESTAMP;
+            END;
+            $$ LANGUAGE plpgsql;
+
+            CREATE OR REPLACE FUNCTION update_hourly_distribution()
+            RETURNS void AS $$
+            BEGIN
+            INSERT INTO survey_hourly_distribution (hour_of_day, day_of_week, test_count, avg_score)
+            SELECT
+                EXTRACT(HOUR FROM created_at)::integer as hour_of_day,
+                    EXTRACT(DOW FROM created_at)::integer as day_of_week,
+                    COUNT(*) as test_count,
+                ROUND(AVG(total_score), 2) as avg_score
+            FROM survey_results
+            WHERE created_at >= CURRENT_DATE - INTERVAL '30 days'
+            GROUP BY EXTRACT(HOUR FROM created_at), EXTRACT(DOW FROM created_at)
+            ON CONFLICT (hour_of_day, day_of_week) DO UPDATE SET
+                test_count = EXCLUDED.test_count,
+                                                          avg_score = EXCLUDED.avg_score,
+                                                          last_updated = CURRENT_TIMESTAMP;
+            END;
+            $$ LANGUAGE plpgsql;
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>

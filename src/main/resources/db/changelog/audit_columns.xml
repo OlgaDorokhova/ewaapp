@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.9.xsd">
+
+    <changeSet author="system" id="audit-1">
+        <comment>Add audit columns to tables</comment>
+        <addColumn tableName="survey_results">
+            <column name="created_by" type="VARCHAR(100)"/>
+            <column name="updated_by" type="VARCHAR(100)"/>
+        </addColumn>
+
+        <addColumn tableName="users">
+            <column name="created_by" type="VARCHAR(100)"/>
+            <column name="updated_by" type="VARCHAR(100)"/>
+        </addColumn>
+
+        <addColumn tableName="import_logs">
+            <column name="updated_by" type="VARCHAR(100)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet author="system" id="audit-2">
+        <comment>Create history table for survey_results</comment>
+        <createTable tableName="survey_results_history">
+            <column name="history_id" type="BIGSERIAL">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="operation_type" type="VARCHAR(10)">
+                <constraints nullable="false" checkConstraint="operation_type IN ('INSERT', 'UPDATE', 'DELETE')"/>
+            </column>
+            <column name="operation_timestamp" type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="operation_user" type="VARCHAR(100)"/>
+            <column name="id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="email" type="VARCHAR(255)"/>
+            <column name="total_score" type="INTEGER"/>
+            <column name="risk_level" type="VARCHAR(20)"/>
+            <column name="recommendations" type="TEXT"/>
+            <column name="source_system" type="VARCHAR(50)"/>
+            <column name="created_at" type="TIMESTAMP"/>
+            <column name="updated_at" type="TIMESTAMP"/>
+            <column name="user_id" type="BIGINT"/>
+            <column name="is_processed" type="BOOLEAN"/>
+            <column name="processing_error" type="TEXT"/>
+            <column name="batch_id" type="UUID"/>
+            <column name="created_date" type="DATE"/>
+            <column name="created_by" type="VARCHAR(100)"/>
+            <column name="updated_by" type="VARCHAR(100)"/>
+        </createTable>
+    </changeSet>
+
+    <changeSet author="system" id="audit-3">
+        <comment>Create function for updating timestamp</comment>
+        <sql>
+            CREATE OR REPLACE FUNCTION update_updated_at_column()
+            RETURNS TRIGGER AS $$
+            BEGIN
+                NEW.updated_at = CURRENT_TIMESTAMP;
+            RETURN NEW;
+            END;
+            $$ language 'plpgsql';
+        </sql>
+    </changeSet>
+
+    <changeSet author="system" id="audit-4">
+        <comment>Create triggers for automatic timestamp updates</comment>
+        <sql>
+            CREATE TRIGGER update_survey_results_updated_at
+                BEFORE UPDATE ON survey_results
+                FOR EACH ROW
+                EXECUTE FUNCTION update_updated_at_column();
+
+            CREATE TRIGGER update_users_updated_at
+                BEFORE UPDATE ON users
+                FOR EACH ROW
+                EXECUTE FUNCTION update_updated_at_column();
+        </sql>
+    </changeSet>
+
+    <changeSet author="system" id="audit-5">
+        <comment>Create function for logging changes</comment>
+        <sql>
+            CREATE OR REPLACE FUNCTION log_survey_results_changes()
+            RETURNS TRIGGER AS $$
+            BEGIN
+                IF (TG_OP = 'DELETE') THEN
+                    INSERT INTO survey_results_history (
+                        operation_type, operation_user, id, email, total_score,
+                        risk_level, recommendations, source_system, created_at,
+                        updated_at, user_id, is_processed, processing_error,
+                        batch_id, created_date, created_by, updated_by
+                    ) VALUES (
+                        'DELETE', current_user, OLD.id, OLD.email, OLD.total_score,
+                        OLD.risk_level, OLD.recommendations, OLD.source_system, OLD.created_at,
+                        OLD.updated_at, OLD.user_id, OLD.is_processed, OLD.processing_error,
+                        OLD.batch_id, OLD.created_date, OLD.created_by, OLD.updated_by
+                    );
+            RETURN OLD;
+            ELSIF (TG_OP = 'UPDATE') THEN
+                    INSERT INTO survey_results_history (
+                        operation_type, operation_user, id, email, total_score,
+                        risk_level, recommendations, source_system, created_at,
+                        updated_at, user_id, is_processed, processing_error,
+                        batch_id, created_date, created_by, updated_by
+                    ) VALUES (
+                        'UPDATE', current_user, NEW.id, NEW.email, NEW.total_score,
+                        NEW.risk_level, NEW.recommendations, NEW.source_system, NEW.created_at,
+                        NEW.updated_at, NEW.user_id, NEW.is_processed, NEW.processing_error,
+                        NEW.batch_id, NEW.created_date, NEW.created_by, NEW.updated_by
+                    );
+            RETURN NEW;
+            ELSIF (TG_OP = 'INSERT') THEN
+                    INSERT INTO survey_results_history (
+                        operation_type, operation_user, id, email, total_score,
+                        risk_level, recommendations, source_system, created_at,
+                        updated_at, user_id, is_processed, processing_error,
+                        batch_id, created_date, created_by, updated_by
+                    ) VALUES (
+                        'INSERT', current_user, NEW.id, NEW.email, NEW.total_score,
+                        NEW.risk_level, NEW.recommendations, NEW.source_system, NEW.created_at,
+                        NEW.updated_at, NEW.user_id, NEW.is_processed, NEW.processing_error,
+                        NEW.batch_id, NEW.created_date, NEW.created_by, NEW.updated_by
+                    );
+            RETURN NEW;
+            END IF;
+            RETURN NULL;
+            END;
+            $$ language 'plpgsql';
+        </sql>
+    </changeSet>
+
+    <changeSet author="system" id="audit-6">
+        <comment>Create audit trigger</comment>
+        <sql>
+            CREATE TRIGGER survey_results_audit_trigger
+                AFTER INSERT OR UPDATE OR DELETE ON survey_results
+                FOR EACH ROW
+                EXECUTE FUNCTION log_survey_results_changes();
+        </sql>
+    </changeSet>
+
+    <changeSet author="system" id="audit-7">
+        <comment>Create views for reporting</comment>
+        <sql>
+            CREATE OR REPLACE VIEW v_daily_survey_stats AS
+            SELECT
+                created_date,
+                COUNT(*) as total_tests,
+                AVG(total_score) as avg_score,
+                COUNT(CASE WHEN risk_level = 'LOW' THEN 1 END) as low_risk_count,
+                COUNT(CASE WHEN risk_level = 'MEDIUM' THEN 1 END) as medium_risk_count,
+                COUNT(CASE WHEN risk_level = 'HIGH' THEN 1 END) as high_risk_count,
+                COUNT(DISTINCT email) as unique_users
+            FROM survey_results
+            WHERE email IS NOT NULL
+            GROUP BY created_date
+            ORDER BY created_date DESC;
+
+            CREATE OR REPLACE VIEW v_user_latest_results AS
+            SELECT
+                u.id as user_id,
+                u.email,
+                u.full_name,
+                u.last_test_date,
+                sr.total_score as last_score,
+                sr.risk_level as last_risk_level,
+                sr.created_at as test_date,
+                (SELECT COUNT(*) FROM survey_results sr2 WHERE sr2.email = u.email) as total_tests
+            FROM users u
+                     LEFT JOIN survey_results sr ON u.id = sr.user_id
+            WHERE sr.created_at = (SELECT MAX(created_at) FROM survey_results sr2 WHERE sr2.user_id = u.id)
+               OR sr.id IS NULL;
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>

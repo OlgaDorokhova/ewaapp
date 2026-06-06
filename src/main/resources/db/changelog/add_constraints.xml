@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.9.xsd">
+
+    <changeSet author="system" id="constraints-1">
+        <comment>Add indexes for survey_results table</comment>
+        <createIndex tableName="survey_results" indexName="idx_survey_results_email">
+            <column name="email"/>
+        </createIndex>
+
+        <createIndex tableName="survey_results" indexName="idx_survey_results_risk_level">
+            <column name="risk_level"/>
+        </createIndex>
+
+        <createIndex tableName="survey_results" indexName="idx_survey_results_total_score">
+            <column name="total_score"/>
+        </createIndex>
+
+        <createIndex tableName="survey_results" indexName="idx_survey_results_created_at">
+            <column name="created_at" descending="true"/>
+        </createIndex>
+
+        <createIndex tableName="survey_results" indexName="idx_survey_results_created_date">
+            <column name="created_date"/>
+        </createIndex>
+
+        <createIndex tableName="survey_results" indexName="idx_survey_results_user_id">
+            <column name="user_id"/>
+        </createIndex>
+
+        <createIndex tableName="survey_results" indexName="idx_survey_results_batch_id">
+            <column name="batch_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet author="system" id="constraints-2">
+        <comment>Add unique constraint for email and date</comment>
+        <addUniqueConstraint
+            tableName="survey_results"
+            columnNames="email, created_date"
+            constraintName="uk_survey_results_email_date"
+            deferrable="false"
+            disabled="true"
+            initiallyDeferred="false"/>
+    </changeSet>
+
+    <changeSet author="system" id="constraints-3">
+        <comment>Add indexes for survey_original_answers</comment>
+        <createIndex tableName="survey_original_answers" indexName="idx_original_answers_result_id">
+            <column name="survey_result_id"/>
+        </createIndex>
+
+        <createIndex tableName="survey_original_answers" indexName="idx_original_answers_question_key">
+            <column name="question_key"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet author="system" id="constraints-4">
+        <comment>Add indexes for survey_answer_scores</comment>
+        <createIndex tableName="survey_answer_scores" indexName="idx_answer_scores_result_id">
+            <column name="survey_result_id"/>
+        </createIndex>
+
+        <createIndex tableName="survey_answer_scores" indexName="idx_answer_scores_question_key">
+            <column name="question_key"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet author="system" id="constraints-5">
+        <comment>Add indexes for users table</comment>
+        <createIndex tableName="users" indexName="idx_users_email">
+            <column name="email"/>
+        </createIndex>
+
+        <createIndex tableName="users" indexName="idx_users_last_test_date">
+            <column name="last_test_date" descending="true"/>
+        </createIndex>
+
+        <createIndex tableName="users" indexName="idx_users_is_active">
+            <column name="is_active"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet author="system" id="constraints-6">
+        <comment>Add indexes for import_logs</comment>
+        <createIndex tableName="import_logs" indexName="idx_import_logs_created_at">
+            <column name="created_at" descending="true"/>
+        </createIndex>
+
+        <createIndex tableName="import_logs" indexName="idx_import_logs_import_type">
+            <column name="import_type"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet author="system" id="constraints-7">
+        <comment>Add email format validation</comment>
+        <sql>
+ALTER TABLE survey_results
+    ADD CONSTRAINT chk_email_format
+        CHECK (email IS NULL OR email ~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$');
+
+ALTER TABLE users
+    ADD CONSTRAINT chk_user_email_format
+        CHECK (email ~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$');
+</sql>
+    </changeSet>
+
+</databaseChangeLog>

@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.8.xsd">
+
+    <changeSet id="create_survey_results_table" author="your_name">
+        <comment>Create survey_results table with sequence for id</comment>
+
+        <!-- Создание последовательности для id -->
+        <createSequence
+                sequenceName="survey_results_id_seq"
+                startValue="1"
+                incrementBy="1"
+                cacheSize="20"/>
+
+        <!-- Создание таблицы survey_results -->
+        <createTable tableName="survey_results">
+            <column name="id" type="BIGINT" defaultValueSequenceNext="survey_results_id_seq">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+
+            <column name="telegram_username" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+
+            <column name="total_score" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+
+            <column name="risk_level" type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+
+            <column name="recommendations" type="VARCHAR(1000)">
+                <constraints nullable="true"/>
+            </column>
+
+            <column name="created_at" type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <!-- Связываем последовательность с колонкой id -->
+        <sql>
+            ALTER SEQUENCE survey_results_id_seq OWNED BY survey_results.id;
+        </sql>
+
+        <!-- Индекс для ускорения поиска по telegram_username (опционально) -->
+        <createIndex indexName="idx_survey_results_telegram_username"
+                     tableName="survey_results">
+            <column name="telegram_username"/>
+        </createIndex>
+
+        <!-- Индекс для сортировки по дате (опционально) -->
+        <createIndex indexName="idx_survey_results_created_at"
+                     tableName="survey_results">
+            <column name="created_at"/>
+        </createIndex>
+
+        <rollback>
+            <dropTable tableName="survey_results"/>
+            <dropSequence sequenceName="survey_results_id_seq"/>
+        </rollback>
+    </changeSet>
+
+<!--    <changeSet id="create-answer-table" author="system">-->
+
+<!--    <comment>Создание таблицы ответов</comment>-->
+
+<!--        <createSequence-->
+<!--                sequenceName="answer_id_seq"-->
+<!--                startValue="1"-->
+<!--                incrementBy="1"-->
+<!--                cacheSize="20"/>-->
+
+<!--    <createTable tableName="answer">-->
+<!--        <column name="id" type="BIGINT" defaultValueSequenceNext="answer_id_seq">-->
+<!--            <constraints primaryKey="true" nullable="false"/>-->
+<!--        </column>-->
+
+<!--        <column name="question_key" type="VARCHAR(50)">-->
+<!--            <constraints nullable="false"/>-->
+<!--        </column>-->
+
+<!--        <column name="question_text" type="VARCHAR(500)"/>-->
+
+<!--        <column name="selected_option" type="VARCHAR(200)">-->
+<!--            <constraints nullable="false"/>-->
+<!--        </column>-->
+
+<!--        <column name="score" type="INTEGER">-->
+<!--            <constraints nullable="false"/>-->
+<!--        </column>-->
+
+<!--        <column name="survey_result_id" type="BIGINT">-->
+<!--            <constraints nullable="false"/>-->
+<!--        </column>-->
+
+<!--        <column name="created_at" type="TIMESTAMP"-->
+<!--                defaultValueComputed="CURRENT_TIMESTAMP"/>-->
+<!--    </createTable>-->
+
+<!--        &lt;!&ndash; Связываем последовательность с колонкой (опционально, но рекомендуется) &ndash;&gt;-->
+<!--        <sql>-->
+<!--            ALTER SEQUENCE answer_id_seq OWNED BY answer.id;-->
+<!--        </sql>-->
+
+<!--    <addForeignKeyConstraint-->
+<!--            baseTableName="answer"-->
+<!--            baseColumnNames="survey_result_id"-->
+<!--            referencedTableName="survey_results"-->
+<!--            referencedColumnNames="id"-->
+<!--            constraintName="fk_answer_survey_result"-->
+<!--            onDelete="CASCADE"/>-->
+<!--    </changeSet>-->
+</databaseChangeLog>

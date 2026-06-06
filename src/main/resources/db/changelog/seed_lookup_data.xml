@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.9.xsd">
+
+    <changeSet author="system" id="lookup-1">
+        <comment>Create survey questions table</comment>
+        <createTable tableName="survey_questions">
+            <column name="id" type="SERIAL">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="question_key" type="VARCHAR(50)">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            <column name="question_text_ru" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="question_text_en" type="TEXT"/>
+            <column name="description" type="TEXT"/>
+            <column name="max_score" type="INTEGER" defaultValueNumeric="5">
+                <constraints nullable="false"/>
+            </column>
+            <column name="weight" type="DECIMAL(3,2)" defaultValueNumeric="1.00"/>
+            <column name="display_order" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="is_active" type="BOOLEAN" defaultValueBoolean="true"/>
+            <column name="created_at" type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP"/>
+            <column name="updated_at" type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP"/>
+        </createTable>
+    </changeSet>
+
+    <changeSet author="system" id="lookup-2">
+        <comment>Create question options table</comment>
+        <createTable tableName="question_options">
+            <column name="id" type="SERIAL">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="question_id" type="INTEGER">
+                <constraints nullable="false" foreignKeyName="fk_question_options_question"
+                             referencedTableName="survey_questions" referencedColumnNames="id"
+                             deleteCascade="true"/>
+            </column>
+            <column name="option_text_ru" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="option_text_en" type="TEXT"/>
+            <column name="score_value" type="INTEGER">
+                <constraints nullable="false" checkConstraint="score_value >= 0"/>
+            </column>
+            <column name="display_order" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="is_active" type="BOOLEAN" defaultValueBoolean="true"/>
+        </createTable>
+    </changeSet>
+
+    <changeSet author="system" id="lookup-3">
+        <comment>Create risk recommendations table</comment>
+        <createTable tableName="risk_recommendations">
+            <column name="id" type="SERIAL">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="risk_level" type="VARCHAR(20)">
+                <constraints nullable="false" unique="true" checkConstraint="risk_level IN ('LOW', 'MEDIUM', 'HIGH')"/>
+            </column>
+            <column name="title_ru" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="title_en" type="VARCHAR(255)"/>
+            <column name="general_recommendations_ru" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="general_recommendations_en" type="TEXT"/>
+            <column name="professional_advice_ru" type="TEXT"/>
+            <column name="professional_advice_en" type="TEXT"/>
+            <column name="created_at" type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP"/>
+            <column name="updated_at" type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP"/>
+        </createTable>
+    </changeSet>
+
+    <changeSet author="system" id="lookup-4">
+        <comment>Insert survey questions</comment>
+        <insert tableName="survey_questions">
+            <column name="question_key" value="q1"/>
+            <column name="question_text_ru"
+                    value="Сколько часов в день вы в среднем проводите за экранами (смартфон, компьютер, ТВ)?"/>
+            <column name="max_score" valueNumeric="5"/>
+            <column name="display_order" valueNumeric="1"/>
+        </insert>
+        <insert tableName="survey_questions">
+            <column name="question_key" value="q2"/>
+            <column name="question_text_ru"
+                    value="Часто ли вы испытываете к концу дня эти симптомы? (сухость, покраснение, ощущение «песка», нечёткость зрения)"/>
+            <column name="max_score" valueNumeric="5"/>
+            <column name="display_order" valueNumeric="2"/>
+        </insert>
+        <insert tableName="survey_questions">
+            <column name="question_key" value="q3"/>
+            <column name="question_text_ru" value="Работаете ли вы за экраном в темноте или при плохом освещении?"/>
+            <column name="max_score" valueNumeric="5"/>
+            <column name="display_order" valueNumeric="3"/>
+        </insert>
+        <insert tableName="survey_questions">
+            <column name="question_key" value="q4"/>
+            <column name="question_text_ru"
+                    value="Носите ли вы очки с защитой от синего света или используете режим «ночной свет»?"/>
+            <column name="max_score" valueNumeric="5"/>
+            <column name="display_order" valueNumeric="4"/>
+        </insert>
+        <insert tableName="survey_questions">
+            <column name="question_key" value="q5"/>
+            <column name="question_text_ru"
+                    value="Есть ли у вас наследственная предрасположенность к проблемам с глазами (близорукость, катаракта у родителей)?"/>
+            <column name="max_score" valueNumeric="5"/>
+            <column name="display_order" valueNumeric="5"/>
+        </insert>
+        <insert tableName="survey_questions">
+            <column name="question_key" value="q6"/>
+            <column name="question_text_ru"
+                    value="Как часто вы делаете специальную гимнастику для глаз или даёте им длительный отдых от экранов?"/>
+            <column name="max_score" valueNumeric="5"/>
+            <column name="display_order" valueNumeric="6"/>
+        </insert>
+    </changeSet>
+
+    <changeSet author="system" id="lookup-5">
+        <comment>Insert question options (using SQL for complex logic)</comment>
+        <sql>
+            DO
+            $$
+            DECLARE
+            q1_id INTEGER;
+                q2_id
+            INTEGER;
+                q3_id
+            INTEGER;
+                q4_id
+            INTEGER;
+                q5_id
+            INTEGER;
+                q6_id
+            INTEGER;
+            BEGIN
+            SELECT id
+            INTO q1_id
+            FROM survey_questions
+            WHERE question_key = 'q1';
+            SELECT id
+            INTO q2_id
+            FROM survey_questions
+            WHERE question_key = 'q2';
+            SELECT id
+            INTO q3_id
+            FROM survey_questions
+            WHERE question_key = 'q3';
+            SELECT id
+            INTO q4_id
+            FROM survey_questions
+            WHERE question_key = 'q4';
+            SELECT id
+            INTO q5_id
+            FROM survey_questions
+            WHERE question_key = 'q5';
+            SELECT id
+            INTO q6_id
+            FROM survey_questions
+            WHERE question_key = 'q6';
+
+            -- Question 1 options
+            INSERT INTO question_options (question_id, option_text_ru, score_value, display_order)
+            VALUES (q1_id, 'Менее 4 часов', 1, 1),
+                   (q1_id, '4-8 часов', 3, 2),
+                   (q1_id, 'Более 8 часов', 5, 3);
+
+            -- Question 2 options
+            INSERT INTO question_options (question_id, option_text_ru, score_value, display_order)
+            VALUES (q2_id, 'Почти никогда', 1, 1),
+                   (q2_id, 'Иногда', 3, 2),
+                   (q2_id, 'Практически ежедневно', 5, 3);
+
+            -- Question 3 options
+            INSERT INTO question_options (question_id, option_text_ru, score_value, display_order)
+            VALUES (q3_id, 'Нет, всегда хороший свет', 1, 1),
+                   (q3_id, 'Иногда', 3, 2),
+                   (q3_id, 'Часто/регулярно', 5, 3);
+
+            -- Question 4 options
+            INSERT INTO question_options (question_id, option_text_ru, score_value, display_order)
+            VALUES (q4_id, 'Да, постоянно', 1, 1),
+                   (q4_id, 'Иногда/только на телефоне', 3, 2),
+                   (q4_id, 'Нет', 5, 3);
+
+            -- Question 5 options
+            INSERT INTO question_options (question_id, option_text_ru, score_value, display_order)
+            VALUES (q5_id, 'Нет', 1, 1),
+                   (q5_id, 'Не знаю', 3, 2),
+                   (q5_id, 'Да', 5, 3);
+
+            -- Question 6 options
+            INSERT INTO question_options (question_id, option_text_ru, score_value, display_order)
+            VALUES (q6_id, 'Каждый день', 1, 1),
+                   (q6_id, '1-2 раза в неделю', 3, 2),
+                   (q6_id, 'Практически никогда', 5, 3);
+            END
+            $$;
+        </sql>
+    </changeSet>
+
+    <changeSet author="system" id="lookup-6">
+        <comment>Insert risk recommendations</comment>
+        <insert tableName="risk_recommendations">
+            <column name="risk_level" value="LOW"/>
+            <column name="title_ru" value="Низкий риск"/>
+            <column name="general_recommendations_ru"
+                    value="Отличный результат! У вас хорошие привычки работы с экранами. Продолжайте в том же духе, регулярно делайте перерывы и следите за гигиеной зрения."/>
+            <column name="professional_advice_ru" value="Профилактический осмотр у офтальмолога раз в 2 года."/>
+        </insert>
+        <insert tableName="risk_recommendations">
+            <column name="risk_level" value="MEDIUM"/>
+            <column name="title_ru" value="Средний риск"/>
+            <column name="general_recommendations_ru"
+                    value="Есть некоторые факторы риска. Рекомендуется делать перерыв 5-10 минут каждый час работы за экраном, использовать правило 20-20-20 и настраивать яркость экрана."/>
+            <column name="professional_advice_ru"
+                    value="Консультация офтальмолога раз в год. Рассмотрите компьютерные очки."/>
+        </insert>
+        <insert tableName="risk_recommendations">
+            <column name="risk_level" value="HIGH"/>
+            <column name="title_ru" value="Высокий риск"/>
+            <column name="general_recommendations_ru"
+                    value="Высокая нагрузка на зрение. Срочно: консультация офтальмолога, использование очков с защитой от синего света, ограничение экранного времени, ежедневная гимнастика для глаз."/>
+            <column name="professional_advice_ru"
+                    value="Немедленная консультация офтальмолога. Возможно, требуется коррекция зрения или лечение."/>
+        </insert>
+    </changeSet>
+
+    <changeSet author="system" id="lookup-7">
+        <comment>Add triggers for updated_at</comment>
+        <sql>
+            CREATE TRIGGER update_survey_questions_updated_at
+                BEFORE UPDATE
+                ON survey_questions
+                FOR EACH ROW
+                EXECUTE FUNCTION update_updated_at_column();
+
+            CREATE TRIGGER update_question_options_updated_at
+                BEFORE UPDATE
+                ON question_options
+                FOR EACH ROW
+                EXECUTE FUNCTION update_updated_at_column();
+
+            CREATE TRIGGER update_risk_recommendations_updated_at
+                BEFORE UPDATE
+                ON risk_recommendations
+                FOR EACH ROW
+                EXECUTE FUNCTION update_updated_at_column();
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>

@@ -1,0 +1,77 @@
+-- liquibase formatted sql
+-- changeset author:system id:R-1 runOnChange:true
+-- preconditions onFail:CONTINUE onError:CONTINUE
+-- precondition-sql-check expectedResult:0 SELECT COUNT(*) FROM survey_results
+
+-- comment: Seed test data for development
+DO
+$$
+BEGIN
+    -- Check if we should seed test data (only in dev/test environments)
+    IF
+current_setting('application.name', true) IS NULL
+       OR current_setting('application.name', true) LIKE '%test%'
+       OR current_setting('application.name', true) LIKE '%dev%' THEN
+
+        -- Add test survey results
+        INSERT INTO survey_results (email, total_score, risk_level, recommendations, created_at) VALUES
+        ('test.user1@example.com', 8, 'LOW', 'Отличные привычки. Продолжайте в том же духе!', NOW() - INTERVAL '5 days'),
+        ('test.user2@example.com', 17, 'MEDIUM', 'Делайте перерывы каждый час. Используйте правило 20-20-20.', NOW() - INTERVAL '4 days'),
+        ('test.user3@example.com', 26, 'HIGH', 'Срочная консультация офтальмолога. Ограничьте экранное время.', NOW() - INTERVAL '3 days'),
+        ('test.user4@example.com', 19, 'MEDIUM', 'Настройте яркость экрана. Используйте ночной режим.', NOW() - INTERVAL '2 days'),
+        ('test.user5@example.com', 6, 'LOW', 'Хороший результат. Регулярно проверяйте зрение.', NOW() - INTERVAL '1 day'),
+        ('test.user6@example.com', 18, 'MEDIUM', 'Увеличьте частоту перерывов. Рассмотрите компьютерные очки.', NOW()),
+        ('anonymous@example.com', 29, 'HIGH', 'Необходима консультация специалиста. Снизьте время работы с экраном.', NOW() - INTERVAL '6 hours'),
+        ('developer@example.com', 20, 'MEDIUM', 'Типичный результат для разработчика. Делайте регулярные перерывы.', NOW() - INTERVAL '12 hours'),
+        ('designer@example.com', 10, 'LOW', 'Хороший баланс работы и отдыха. Продолжайте практиковать здоровые привычки.', NOW() - INTERVAL '18 hours'),
+        ('manager@example.com', 28, 'HIGH', 'Критический уровень нагрузки. Требуется немедленное вмешательство.', NOW() - INTERVAL '24 hours');
+
+        -- Add test users
+INSERT INTO users (email, full_name, age, profession, last_test_date)
+VALUES ('test.user1@example.com', 'Иван Петров', 28, 'Разработчик', NOW() - INTERVAL '5 days'),
+       ('test.user2@example.com', 'Мария Сидорова', 35, 'Дизайнер', NOW() - INTERVAL '4 days'),
+       ('test.user3@example.com', 'Алексей Иванов', 42, 'Менеджер', NOW() - INTERVAL '3 days'),
+       ('test.user4@example.com', 'Елена Кузнецова', 31, 'Аналитик', NOW() - INTERVAL '2 days'),
+       ('test.user5@example.com', 'Дмитрий Смирнов', 26, 'Тестировщик', NOW() - INTERVAL '1 day'),
+       ('test.user6@example.com', 'Ольга Николаева', 29, 'Маркетолог', NOW()),
+       ('developer@example.com', 'Сергей Козлов', 33, 'Senior Developer', NOW() - INTERVAL '12 hours'),
+       ('designer@example.com', 'Анна Воробьева', 27, 'UI/UX Designer', NOW() - INTERVAL '18 hours'),
+       ('manager@example.com', 'Павел Федоров', 45, 'Project Manager',
+        NOW() - INTERVAL '24 hours') ON CONFLICT (email) DO
+UPDATE SET
+    last_test_date = EXCLUDED.last_test_date;
+
+-- Update user_id in results
+UPDATE survey_results sr
+SET user_id = u.id FROM users u
+WHERE sr.email = u.email AND sr.user_id IS NULL;
+
+-- Add test import logs
+INSERT INTO import_logs (import_type, file_name, total_records, imported_records, failed_records, import_duration_ms,
+                         imported_by)
+VALUES ('CSV', 'google_forms_responses_2024_01_15.csv', 150, 145, 5, 2345, 'system'),
+       ('CSV', 'google_forms_responses_2024_01_16.csv', 200, 195, 5, 3120, 'admin'),
+       ('CSV', 'google_forms_responses_2024_01_17.csv', 180, 175, 5, 2890, 'system'),
+       ('CSV', 'google_forms_responses_2024_01_18.csv', 220, 215, 5, 3456, 'admin'),
+       ('CSV', 'google_forms_responses_2024_01_19.csv', 190, 185, 5, 2987, 'system');
+
+-- Update statistics
+PERFORM
+update_daily_statistics();
+        PERFORM
+update_hourly_distribution();
+
+        -- Refresh materialized view
+        REFRESH
+MATERIALIZED VIEW CONCURRENTLY mv_survey_analytics;
+
+        RAISE
+NOTICE 'Test data seeded successfully';
+ELSE
+        RAISE NOTICE 'Skipping test data seeding in production environment';
+END IF;
+EXCEPTION
+    WHEN OTHERS THEN
+        RAISE NOTICE 'Error seeding test data: %', SQLERRM;
+END
+$$;
